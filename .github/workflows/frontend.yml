@@ -138,7 +138,14 @@ jobs:
           docker run --rm --entrypoint sh ytuguessr-frontend:ci -c \
             "grep -rqF '$API_URL' .next/static/chunks && ! grep -rqF 'localhost:8000' .next/static/chunks" \
             || { echo "bundle does not point to $API_URL"; exit 1; }
-          docker run -d --name app -p 3000:3000 ytuguessr-frontend:ci
+          # Least privilege: read-only root filesystem, only /tmp and Next's cache are writable (tmpfs). The photos
+          # come from a read-only bind at /app/public/locations; public/ stands in for them here.
+          docker run -d --name app -p 3000:3000 \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --tmpfs /app/.next/cache:rw,noexec,nosuid,nodev,size=64m \
+            -v "$PWD/public:/app/public/locations:ro" \
+            ytuguessr-frontend:ci
           uid=$(docker exec app id -u)
           [ "$uid" != 0 ] || { echo "the app runs as root"; exit 1; }
           ok=''
@@ -158,7 +165,7 @@ jobs:
           echo "GET / -> 200, title YTUGuessr, uid $uid"
           # The page carries the build id (the commit): the deploy step waits for it on the live site.
           grep -qF "$SHA" page.html || { echo "GET / does not carry the build id $SHA"; exit 1; }
-          for path in /leaderboard /game /summary "/_next/static/$SHA/_buildManifest.js"; do
+          for path in /leaderboard /game /summary /locations/skylab.png "/_next/static/$SHA/_buildManifest.js"; do
             c=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$path")
             echo "GET $path -> $c"
             [ "$c" = 200 ] || { docker logs app; exit 1; }
