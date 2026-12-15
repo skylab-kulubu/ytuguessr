@@ -184,6 +184,25 @@ def test_other_sessions_are_refused(client, session):
     assert client.get("/api/game/status", headers=headers).json() == {"has_active_game": False}
 
 
+def test_the_admin_key_comes_in_a_header_or_in_the_address(client):
+    def status(**kwargs):
+        return client.get("/api/admin/events", **kwargs).status_code
+    assert status(headers={"X-Admin-Key": settings.ADMIN_SECRET}) == 200
+    assert status(params={"key": settings.ADMIN_SECRET}) == 200
+    assert status(headers={"X-Admin-Key": "yanlis"}) == 401
+    assert status(headers={"X-Admin-Key": ""}) == 401
+    assert status(params={"key": "yanlış"}) == 401
+    # The header decides when both are there.
+    assert status(headers={"X-Admin-Key": "yanlis"}, params={"key": settings.ADMIN_SECRET}) == 401
+
+
+@pytest.mark.parametrize("secret", [None, ""])
+def test_without_a_configured_key_the_admin_routes_are_closed(client, monkeypatch, secret):
+    monkeypatch.setattr(settings, "ADMIN_SECRET", secret)
+    assert client.get("/api/admin/events", params={"key": ""}).status_code == 401
+    assert client.get("/api/admin/events", headers={"X-Admin-Key": ""}).status_code == 401
+
+
 @pytest.mark.parametrize("params", [{}, {"key": ""}, {"key": "yanlis"}], ids=["no-key", "empty-key", "wrong-key"])
 @pytest.mark.parametrize("host", ["testserver", "testserver/api/game/stats?x="], ids=["host", "malformed-host"])
 def test_the_admin_routes_need_the_key_whatever_the_host_header(client, params, host):

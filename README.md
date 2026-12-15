@@ -13,7 +13,7 @@ Genel lider tablosu (`GET /api/game/leaderboard`) olduğu gibi çalışır. Oyun
 
 ```sh
 # Tanımla: tarih verilirse Türkiye saatiyle bütün gün sayılır (29 Kasım dahil, 30 Kasım 00:00'a kadar)
-curl -X POST "$API/api/admin/events?key=$ADMIN_SECRET" -H 'Content-Type: application/json' \
+curl -X POST "$API/api/admin/events" -H "X-Admin-Key: $ADMIN_SECRET" -H 'Content-Type: application/json' \
   -d '{"slug": "festival-gunu", "name": "Festival Günü", "starts_at": "2026-11-26", "ends_at": "2026-11-29"}'
 ```
 
