@@ -169,13 +169,23 @@ jobs:
           # workers can race on CREATE TABLE, so create the schema once first (production's database
           # already has it).
           docker run --rm --network host --env-file ci.env ytuguessr-backend:ci python -c 'import main'
-          docker run -d --name app --network host --env-file ci.env ytuguessr-backend:ci
+          # The school mail list is mounted as a root-owned 0640 file; the app must still read it.
+          echo '["ci@std.yildiz.edu.tr"]' > ci-mails.json
+          sudo chown root:root ci-mails.json
+          sudo chmod 0640 ci-mails.json
+          docker run -d --name app --network host --env-file ci.env \
+            -v "$PWD/ci-mails.json:/app/mails.json:ro" ytuguessr-backend:ci
+          [ "$(docker exec app id -u)" != 0 ] || { echo "the app runs as root"; exit 1; }
           # Public and backed by the database: 200 means the app booted and reached Postgres.
           for _ in $(seq 1 60); do
             code=$(curl -s -o body.json -w '%{http_code}' http://localhost:8000/api/game/stats || true)
             if [ "$code" = 200 ] && grep -q '"total_locations"' body.json; then
               echo "GET /api/game/stats -> 200 $(cat body.json)"
-              exit 0
+              # 200 here means the app could read the mail list.
+              curl -fsS -X POST -H 'Content-Type: application/json' \
+                -d '{"school_mail": "ci@std.yildiz.edu.tr"}' http://localhost:8000/api/game/start && exit 0
+              docker logs app
+              exit 1
             fi
             sleep 2
           done
