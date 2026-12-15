@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Request, HTTPException
+import math
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -8,7 +10,7 @@ from core.database import SessionLocal
 from core.config import settings
 from models.models import Event, User, Guess, Location
 from services.game_logic import get_random_locations, calculate_score
-from core.utils import create_jwt, decode_jwt, haversine
+from core.utils import create_jwt, decode_jwt, finite, haversine
 from services.names import leaderboard_name
 
 router = APIRouter()
@@ -158,13 +160,15 @@ def make_guess(data: GuessRequest, request: Request, db: Session = Depends(get_d
     if duration <= settings.QUESTION_DURATION:
         distance = haversine(data.latitude, data.longitude, location.lat, location.lng)
         score = calculate_score(distance, duration)
-        
+        if not (math.isfinite(distance) and math.isfinite(score)):
+            distance, score = -1, 0
+
     guess.guessed_lat = data.latitude
     guess.guessed_lng = data.longitude
     guess.distance = distance
     guess.time_taken = duration
     guess.score = score
-    user.score += score
+    user.score = finite(user.score) + score
     db.commit()
     db.refresh(user)
 
@@ -212,7 +216,7 @@ def game_status(request: Request, db: Session = Depends(get_db)):
             Guess.distance != None
         ).count()
 
-        response["current_score"] = user.score
+        response["current_score"] = finite(user.score)
         response["question_number"] = total_answered + 1
 
     return response
@@ -241,15 +245,15 @@ def get_summary(request: Request, db: Session = Depends(get_db)):
         clamped_time = min(g.time_taken, settings.QUESTION_DURATION)
         
         detail = {
-            "distance_km": g.distance,
+            "distance_km": finite(g.distance, -1),
             "time_sec": clamped_time,
-            "score": g.score,
+            "score": finite(g.score),
         }
         details.append(detail)
-        if g.distance != -1:
-            total_distance += g.distance
+        if detail["distance_km"] != -1:
+            total_distance += detail["distance_km"]
         total_duration += clamped_time
-        total_score += g.score
+        total_score += detail["score"]
 
     return {
         "summary": {
@@ -267,21 +271,27 @@ def list_events(db: Session = Depends(get_db)):
     return {"events": [event_info(e, now) for e in events]}
 
 @router.get("/leaderboard")
-def get_leaderboard(request: Request, page: int = 1, event: str | None = None, db: Session = Depends(get_db)):
+def get_leaderboard(
+    request: Request,
+    page: int = Query(1, ge=1, le=1_000_000),
+    event: str | None = None,
+    db: Session = Depends(get_db),
+):
     try:
         current_user = decode_jwt(request, db)
     except HTTPException:
         current_user = None
 
-    # Without ?event= the filters are empty and every query below is the general leaderboard's.
-    # With it: only the games completed within the event's window, each player's best of them.
-    filters = []
+    # Every query below uses the same filters. A score that is not a finite number is never ranked
+    # (Postgres sorts NaN above infinity). With ?event=: only the games completed within the event's
+    # window, each player's best of them.
+    filters = [User.score > -math.inf, User.score < math.inf]
     selected_event = None
     if event is not None:
         selected_event = db.query(Event).filter(Event.slug == event).first()
         if selected_event is None:
             raise HTTPException(status_code=404, detail="Etkinlik bulunamadı.")
-        filters = [
+        filters += [
             User.completed_at >= selected_event.starts_at,
             User.completed_at < selected_event.ends_at,
         ]
