@@ -136,11 +136,23 @@ jobs:
         run: |
           # The bundle must call the production API, never the local-dev fallback.
           docker run --rm --entrypoint sh ytuguessr-frontend:ci -c \
-            "grep -rqF '$API_URL' .next/static/chunks && ! grep -rqF 'localhost:8000' .next/static/chunks" \
+            "cd /app/public/_next/static/chunks && grep -rqF '$API_URL' . && ! grep -rqF 'localhost:8000' ." \
             || { echo "bundle does not point to $API_URL"; exit 1; }
-          docker run -d --name app -p 3000:3000 ytuguessr-frontend:ci
+          # Least privilege: read-only root filesystem, only /tmp is writable (tmpfs). The photos are bind-mounted at
+          # /app/public/locations; public/ stands in for them here. The live memory limit is 256 MiB; a quarter of
+          # it must be enough.
+          docker run -d --name app -p 3000:3000 \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --memory 64m --memory-swap 64m \
+            -v "$PWD/public:/app/public/locations" \
+            ytuguessr-frontend:ci
           uid=$(docker exec app id -u)
           [ "$uid" != 0 ] || { echo "the app runs as root"; exit 1; }
+          if docker exec app sh -c 'command -v node || [ -e /app/node_modules ]'; then
+            echo "Node.js is in the image"
+            exit 1
+          fi
           ok=''
           for _ in $(seq 1 60); do
             code=$(curl -s -o page.html -w '%{http_code}' http://localhost:3000/ || true)
@@ -158,11 +170,37 @@ jobs:
           echo "GET / -> 200, title YTUGuessr, uid $uid"
           # The page carries the build id (the commit): the deploy step waits for it on the live site.
           grep -qF "$SHA" page.html || { echo "GET / does not carry the build id $SHA"; exit 1; }
-          for path in /leaderboard /game /summary "/_next/static/$SHA/_buildManifest.js"; do
-            c=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$path")
-            echo "GET $path -> $c"
-            [ "$c" = 200 ] || { docker logs app; exit 1; }
+          failed=''
+          expect() { # method path status [text the response headers must contain]
+            headers=$(curl -s -o /dev/null -D - -X "$1" "http://localhost:3000$2" | tr -d '\r')
+            status=$(awk 'NR == 1 { print $2 }' <<< "$headers")
+            echo "$1 $2 -> $status"
+            if [ "$status" != "$3" ] || ! grep -qiF -- "${4:-}" <<< "$headers"; then
+              echo "expected $3 ${4:-}, got:"
+              echo "$headers"
+              failed=1
+            fi
+          }
+          for path in / /leaderboard /game /summary; do
+            expect GET "$path" 200 'content-type: text/html'
+            expect GET "$path" 200 'cache-control: public, max-age=0, must-revalidate'
           done
+          expect GET "/leaderboard?event=x" 200
+          expect GET /leaderboard.txt 200 'content-type: text/plain'
+          expect GET "/leaderboard/?event=x" 308 'location: /leaderboard?event=x'
+          expect GET "/_next/static/$SHA/_buildManifest.js" 200 'cache-control: public, max-age=31536000, immutable'
+          expect GET /locations/skylab.png 200 'content-type: image/png'
+          expect GET /locations/ 404
+          expect GET /no-such-page 404 'content-type: text/html'
+          expect GET "/_next/image?url=%2Flocations%2Fskylab.png&w=640&q=75" 404
+          expect POST / 405 'allow: GET, HEAD'
+          expect POST /game 405
+          chunk=$(grep -oE '/_next/static/chunks/[^"\\]+\.js' page.html | head -n 1)
+          curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "http://localhost:3000$chunk" | grep -qi 'content-encoding: gzip' \
+            || { echo "$chunk is not compressed"; failed=1; }
+          [ -z "$failed" ] || { docker logs app; exit 1; }
+          docker stats --no-stream --format 'memory: {{.MemUsage}}' app
+          docker image inspect -f 'image: {{.Size}} bytes' ytuguessr-frontend:ci
           # Swarm waits for this health check before it replaces the running task.
           for _ in $(seq 1 30); do
             health=$(docker inspect -f '{{.State.Health.Status}}' app)
