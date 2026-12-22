@@ -27,12 +27,12 @@ export const useHandleQuestion = ({ status, nextMut, guessMut, safeNext, safeGue
   const prevRemainingRef = useRef(0);
 
  /* ------ Soru Verisini Kullanma ------ */
-  useEffect(() => { // İlk yüklemede ya da question state'i boşken yeni soru çek
-    if (!status || status.game_over || nextMut.isPending) return;
+  useEffect(() => { // İlk yüklemede soruyu bir kez iste; hata olursa oyuncu "Tekrar dene" ile ister
+    if (!status || status.game_over || !nextMut.isIdle) return;
     if (!question) {
       safeNext();
     }
-  }, [status, question, safeNext, nextMut.isPending]);
+  }, [status, question, safeNext, nextMut.isIdle]);
 
   useEffect(() => { // nextMut başarıya ulaştığında soruyu state'e al
     if (nextMut.isSuccess && nextMut.data) {

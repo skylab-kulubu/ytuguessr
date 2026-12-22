@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { errorMessage, isGameNotFinished } from "../src/lib/errors.js";
 
 const failed = (status, data) => ({ message: `Request failed with status code ${status}`, response: { status, data } });

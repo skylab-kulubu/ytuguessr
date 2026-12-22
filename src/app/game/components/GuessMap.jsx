@@ -90,7 +90,7 @@ function ConfirmButton({ marker, status, onConfirm, className = "" }) {
     <button
       type="button"
       onClick={onConfirm}
-      disabled={!marker || pending}
+      disabled={!marker || pending || status === "waiting"}
       className={`btn btn-primary shrink-0 gap-3 rounded-[8px] ${className}`}
     >
       {pending ? "Gönderiliyor" : "Tahmin et"}

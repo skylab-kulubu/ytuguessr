@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useGuard } from "@/lib/hooks/useGuard";
 import { useHandleQuestion } from "@/lib/hooks/useHandleQuestion";
 import { ROUND_COUNT } from "@/lib/constants";
+import { errorMessage } from "@/lib/errors";
 
 import PanoramaViewer from "./components/PanoramaViewer";
 import HUD from "./components/hud/HUD";
@@ -32,6 +33,7 @@ export default function GamePage() {
   /* Tur -> kazanilan puan. Sunucu gecmis turlari dondurmuyor; sayfa yenilenirse
      seritteki eski turlar puansiz (orta tonda) gorunur. */
   const [scores, setScores] = useState({});
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     const data = guessMut.data;
@@ -53,11 +55,15 @@ export default function GamePage() {
 
   const handlePick = useCallback((lat, lng) => setGuess([lat, lng]), [setGuess]);
 
+  /* Yeni tur gelene kadar ekrandaki fotograf eski turun; ona bakarak yapilan tahmin
+     sunucuda yeni tura yazilabilir. */
+  const roundReady = !nextMut.isPending && !nextMut.isError;
+
   const handleConfirmGuess = useCallback(() => {
-    if (!guess) return;
+    if (!guess || !roundReady) return;
     safeGuess({ lat: guess[0], lng: guess[1] });
     setShowMap(false);
-  }, [guess, safeGuess]);
+  }, [guess, roundReady, safeGuess]);
 
   const roundResult = guessMut.isSuccess ? guessMut.data : null;
 
@@ -82,6 +88,23 @@ export default function GamePage() {
     return <GameLoadingScreen />;
   }
 
+  if (nextMut.isError) {
+    return (
+      <GameLoadingScreen
+        title="Tur yüklenemedi"
+        error={errorMessage(nextMut.error, "Sunucuya ulaşılamadı.")}
+        onRetry={() => {
+          setRetrying(true);
+          safeNext();
+        }}
+      />
+    );
+  }
+  // Hata sonrasi yeni tur gelene kadar eski fotograf gorunmesin.
+  if ((nextMut.isPending && nextMut.failureCount > 0) || (retrying && nextMut.data !== question)) {
+    return <GameLoadingScreen />;
+  }
+
   const round = roundResult?.question_number ?? question?.question_number ?? status?.question_number ?? 1;
   const known = roundResult ? { ...scores, [round]: roundResult.earned_score } : scores;
   const rounds = Array.from({ length: ROUND_COUNT }, (_, i) => {
@@ -91,7 +114,7 @@ export default function GamePage() {
     return { state: n === round ? "current" : "todo" };
   });
 
-  const guessStatus = guessMut.isPending ? "pending" : guessMut.isError ? "error" : "idle";
+  const guessStatus = !roundReady ? "waiting" : guessMut.isPending ? "pending" : guessMut.isError ? "error" : "idle";
 
   return (
     <div className="page-enter relative h-[100dvh] w-full overflow-hidden bg-canvas text-ink">
@@ -138,6 +161,7 @@ export default function GamePage() {
           rounds={rounds}
           onNext={() => {
             guessMut.reset();
+            setRetrying(false);
             safeNext();
           }}
           onSummary={() => {

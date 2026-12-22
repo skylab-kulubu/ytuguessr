@@ -20,20 +20,27 @@ const LoadingScreen = () => {
 };
 
 {/* ---- Oyun Yükleniyor Ekranı ---- */}
-const GameLoadingScreen = ({ error }) => {
+const GameLoadingScreen = ({ error, title = "Oyun yüklenemedi", onRetry }) => {
   if (error) {
     return (
       <div className="page-enter grid min-h-[100dvh] place-items-center bg-canvas px-6 text-ink">
         <div className="flex max-w-sm flex-col items-center text-center">
           <TriangleAlert className="text-danger" size={28} strokeWidth={1.75} />
-          <p className="mt-4 font-medium">Oyun yüklenemedi</p>
+          <p role="alert" className="mt-4 font-medium">{title}</p>
           <p className="mt-1.5 text-sm text-balance text-muted">{error}</p>
-          <button
-            onClick={() => window.location.href = '/'}
-            className="btn btn-ghost mt-6 h-11 px-5 text-sm"
-          >
-            Ana sayfaya dön
-          </button>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {onRetry && (
+              <button type="button" onClick={onRetry} className="btn btn-primary h-11 px-5 text-sm">
+                Tekrar dene
+              </button>
+            )}
+            <button
+              onClick={() => window.location.href = '/'}
+              className="btn btn-ghost h-11 px-5 text-sm"
+            >
+              Ana sayfaya dön
+            </button>
+          </div>
         </div>
       </div>
     );
