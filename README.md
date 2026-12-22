@@ -22,6 +22,20 @@ curl -X POST "$API/api/admin/events" -H "X-Admin-Key: $ADMIN_SECRET" -H 'Content
 - Herkese açık: `GET /api/game/events` (etkinlikler ve durumları: `upcoming`, `active`, `ended`), `GET /api/game/leaderboard?event=festival-gunu&page=1` (genel tabloyla aynı yanıt ve bir `event` alanı; bilinmeyen slug 404).
 - Oyunun tamamlandığı an `users.completed_at`'e yazılır (sütun açılışta eklenir). Bu sütundan önce tamamlanmış oyunlar hiçbir etkinliğe sayılmaz.
 
+## Hata yanıtları
+
+Her hata yanıtında değişmeyen bir `code` vardır; istemci göstereceği metni ona göre seçer, `detail` yedek metindir. Yanıt `application/problem+json` biçimindedir (`type`, `title`, `status`, `detail`, `code`). İstek doğrulaması (`validation_failed`) `application/json` döner ve `detail` alan hatalarının listesidir.
+
+| Durum | Kodlar |
+|---|---|
+| 400 | `school_mail_required`, `school_mail_invalid`, `game_in_progress`, `question_not_started`, `no_locations_left`, `game_not_finished`, `request_malformed` |
+| 401 | `token_missing`, `token_invalid`, `token_subject_missing`, `user_not_registered`, `session_invalid`, `admin_key_required`, `admin_key_invalid` |
+| 404 | `event_not_found`, `location_not_found`, `route_not_found` |
+| 405 | `method_not_allowed` |
+| 409 | `event_slug_taken` |
+| 422 | `validation_failed`, `event_range_invalid` |
+| 500 | `internal_error` (nedeni yalnız günlükte) |
+
 ## Saklama ve imha
 
 ADR-0062'nin Guessr satırları günlük bir işle uygulanır (`retention/`). Guessr sürekli çalıştığı için süreler kayar: bir oyun satırının zamanı son tahminidir, tahmini yoksa başlatıldığı an (`users.created_at`); kişinin zamanı aynı adresle oynadığı en yeni oyundur. `EVENT_ENDED_AT` verilirse süre ondan da sayılır, geç olan geçerlidir. Son 90 günde oynamış kişiye hiç dokunulmaz.

@@ -1,6 +1,6 @@
 import math
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from schemas.game import StartGameRequest, GuessRequest
 from core.database import SessionLocal
 from core.config import settings
+from core.errors import AppError
 from models.models import Event, User, Guess, Location
 from services.game_logic import get_random_locations, calculate_score
 from core.utils import create_jwt, decode_jwt, finite, haversine
@@ -45,11 +46,11 @@ def start_game(data: StartGameRequest, request: Request, db: Session = Depends(g
     if data.again:
         try:
             current_user = decode_jwt(request, db)
-        except HTTPException:
-            raise HTTPException(status_code=401, detail="Oturum geçersiz.")
+        except AppError:
+            raise AppError("session_invalid", 401, "Oturum geçersiz.")
 
         if not current_user.completed:
-            raise HTTPException(status_code=400, detail="Oyun tamamlanmadan tekrar başlatılamaz.")
+            raise AppError("game_in_progress", 400, "Oyun tamamlanmadan tekrar başlatılamaz.")
 
         user = User(
             email=current_user.email,
@@ -60,12 +61,12 @@ def start_game(data: StartGameRequest, request: Request, db: Session = Depends(g
         )
     else:
         if not data.school_mail:
-            raise HTTPException(status_code=400, detail="Okul maili gereklidir.")
+            raise AppError("school_mail_required", 400, "Okul maili gereklidir.")
 
         email = data.school_mail.lower()
 
         if email not in settings.VALID_EMAILS:
-            raise HTTPException(status_code=400, detail="Sadece geçerli okul mailleri ile giriş yapılabilir.")
+            raise AppError("school_mail_invalid", 400, "Sadece geçerli okul mailleri ile giriş yapılabilir.")
         
         user = User(
             email=email,
@@ -145,10 +146,10 @@ def make_guess(data: GuessRequest, request: Request, db: Session = Depends(get_d
     )
 
     if not guess:
-        raise HTTPException(status_code=400, detail="Tahmin yapılacak konum kalmadı.")
+        raise AppError("no_locations_left", 400, "Tahmin yapılacak konum kalmadı.")
 
     if guess.started_at is None:
-        raise HTTPException(status_code=400, detail="Soru başlatılmadan tahmin yapılamaz.")
+        raise AppError("question_not_started", 400, "Soru başlatılmadan tahmin yapılamaz.")
 
     location = db.query(Location).filter_by(id=guess.location_id).first()
     now = datetime.now(timezone.utc).timestamp()
@@ -193,7 +194,7 @@ def make_guess(data: GuessRequest, request: Request, db: Session = Depends(get_d
 def game_status(request: Request, db: Session = Depends(get_db)):
     try:
         user = decode_jwt(request, db)
-    except HTTPException:
+    except AppError:
         return {"has_active_game": False}
 
     active_guess = (
@@ -226,7 +227,7 @@ def get_summary(request: Request, db: Session = Depends(get_db)):
     user = decode_jwt(request, db)
 
     if not user.completed:
-        raise HTTPException(status_code=400, detail="Kullanıcı oyunu henüz tamamlamamış.")
+        raise AppError("game_not_finished", 400, "Kullanıcı oyunu henüz tamamlamamış.")
 
     guesses = (
         db.query(Guess)
@@ -279,7 +280,7 @@ def get_leaderboard(
 ):
     try:
         current_user = decode_jwt(request, db)
-    except HTTPException:
+    except AppError:
         current_user = None
 
     # Every query below uses the same filters. A score that is not a finite number is never ranked
@@ -290,7 +291,7 @@ def get_leaderboard(
     if event is not None:
         selected_event = db.query(Event).filter(Event.slug == event).first()
         if selected_event is None:
-            raise HTTPException(status_code=404, detail="Etkinlik bulunamadı.")
+            raise AppError("event_not_found", 404, "Etkinlik bulunamadı.")
         filters += [
             User.completed_at >= selected_event.starts_at,
             User.completed_at < selected_event.ends_at,
