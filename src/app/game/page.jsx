@@ -81,8 +81,15 @@ export default function GamePage() {
   }, [roundResult, guess, handleConfirmGuess]);
 
   if (statusQuery.isLoading) return <GameLoadingScreen />;
-  if (statusQuery.isError)
-    return <GameLoadingScreen error="Sunucudan durum alınamadı. Lütfen tekrar deneyin." />;
+  // Elde durum varken arka plandaki bir hata oyunu kapatmaz; sonraki sorguda yenilenir.
+  if (statusQuery.isLoadingError) {
+    return (
+      <GameLoadingScreen
+        error={errorMessage(statusQuery.error, "Sunucudan durum alınamadı.")}
+        onRetry={() => statusQuery.refetch()}
+      />
+    );
+  }
 
   if (status && status.has_active_game === false && !guessMut.isSuccess) {
     return <GameLoadingScreen />;

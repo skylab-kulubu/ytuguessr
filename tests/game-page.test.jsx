@@ -188,3 +188,32 @@ test("no guess is sent while the next round is on its way", async () => {
   assert.ok(screen.getByText("/tur-2.jpg"));
   assert.ok(screen.getByText("idle"));
 });
+
+test("a failed status check in mid-game keeps the game on screen", async () => {
+  api.nextQuestion.mockResolvedValue(question(1));
+  await open();
+  api.getStatus.mockRejectedValue(refused(500, { code: "internal_error" }));
+  await setVisibility("hidden");
+  await setVisibility("visible"); // back to the tab: the status is asked for again
+  await pass(50);
+  assert.equal(api.getStatus.mock.calls.length, 2);
+  assert.equal(screen.queryByText("Oyun yüklenemedi"), null);
+  assert.ok(screen.getByText("/tur-1.jpg"));
+
+  await click("Haritada seç");
+  await click("Tahmin et"); // asked for again after the guess
+  assert.ok(screen.getByRole("button", { name: /Sonraki tur/ }));
+});
+
+test("no status at all: the error offers a retry that starts the game", async () => {
+  api.getStatus.mockRejectedValueOnce(offline());
+  api.nextQuestion.mockResolvedValue(question(1));
+  await open();
+  assert.ok(screen.getByText("Oyun yüklenemedi"));
+  assert.ok(screen.getByText("Sunucudan durum alınamadı."));
+  assert.equal(asked(), 0);
+  await click("Tekrar dene");
+  await pass(50);
+  assert.equal(screen.queryByText("Oyun yüklenemedi"), null);
+  assert.ok(screen.getByText("/tur-1.jpg"));
+});
