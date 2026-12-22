@@ -146,9 +146,12 @@ jobs:
           load: true
           platforms: linux/amd64
           tags: ytuguessr-backend:ci
+          build-args: GIT_SHA=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Boot against Postgres and probe HTTP
+        env:
+          SHA: ${{ github.sha }}
         run: |
           cat > ci.env <<'EOF'
           POSTGRES_USER=guessr
@@ -182,8 +185,10 @@ jobs:
             if [ "$code" = 200 ] && grep -q '"total_locations"' body.json; then
               echo "GET /api/game/stats -> 200 $(cat body.json)"
               # 200 here means the app could read the mail list.
+              # The image also tells its commit: the deploy step waits for it on the live API.
               curl -fsS -X POST -H 'Content-Type: application/json' \
-                -d '{"school_mail": "ci@std.yildiz.edu.tr"}' http://localhost:8000/api/game/start && exit 0
+                -d '{"school_mail": "ci@std.yildiz.edu.tr"}' http://localhost:8000/api/game/start \
+                && ATTEMPTS=1 scripts/wait-for-commit.sh http://localhost:8000/api/game/stats "$SHA" && exit 0
               docker logs app
               exit 1
             fi
@@ -220,6 +225,7 @@ jobs:
     timeout-minutes: 10
     environment: production
     steps:
+      - uses: actions/checkout@v4
       # The hook redeploys only the Guessr backend application in Dokploy (it pulls :production).
       - name: Notify Dokploy
         env:
@@ -230,15 +236,10 @@ jobs:
             exit 1
           fi
           curl -fsS -o /dev/null -X POST "$HOOK"
-      - name: Wait for the API
+      # The old container keeps answering until the new one has replaced it: only the commit tells them apart.
+      - name: Wait for the API to serve this commit
+        env:
+          SHA: ${{ github.sha }}
         run: |
-          sleep 90
-          for _ in $(seq 1 40); do
-            if curl -fsS --max-time 10 https://guessr-api.yildizskylab.com/api/game/stats | grep -q '"total_locations"'; then
-              echo "guessr-api answers"
-              exit 0
-            fi
-            sleep 6
-          done
-          echo "::error::guessr-api did not answer for 5 minutes after the deploy"
-          exit 1
+          sleep 20
+          scripts/wait-for-commit.sh https://guessr-api.yildizskylab.com/api/game/stats "$SHA"

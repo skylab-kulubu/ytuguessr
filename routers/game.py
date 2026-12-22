@@ -1,6 +1,6 @@
 import math
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -365,7 +365,11 @@ def get_leaderboard(
     return result
 
 @router.get("/stats")
-def get_stats(db: Session = Depends(get_db)):
+def get_stats(response: Response, db: Session = Depends(get_db)):
+    # The deploy waits for this header (scripts/wait-for-commit.sh): the new version answers, and from the database.
+    if settings.GIT_SHA:
+        response.headers["X-Commit"] = settings.GIT_SHA
+
     total_games = db.query(func.count(User.id)).scalar()
     unique_users = db.query(func.count(func.distinct(User.email))).scalar()
     total_locations = db.query(func.count(Location.id)).scalar()

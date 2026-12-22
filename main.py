@@ -27,15 +27,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
+add_error_handlers(app)
+
+app.include_router(game.router, prefix="/api/game")
+app.include_router(admin.router, prefix="/api/admin")
+
+# Around the whole application, not add_middleware: Starlette answers an unexpected error outside the added
+# middleware, and without the CORS headers the browser hides that 500 and its code from the frontend.
+app = CORSMiddleware(
+    app,
     allow_origins=[settings.DOMAIN],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-add_error_handlers(app)
-
-app.include_router(game.router, prefix="/api/game")
-app.include_router(admin.router, prefix="/api/admin")

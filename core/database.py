@@ -8,6 +8,8 @@ engine = create_engine(
     max_overflow=10,
     pool_timeout=30,
     pool_pre_ping=True,
+    # A failed statement reaches the log with its traceback; its values (e-mail, IP address) must not.
+    hide_parameters=True,
 )
 
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
