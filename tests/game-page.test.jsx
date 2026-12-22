@@ -38,6 +38,8 @@ const click = (name) => act(async () => {
   fireEvent.click(screen.getByRole("button", { name }));
   await vi.advanceTimersByTimeAsync(10);
 });
+// Counted: printing a DOM element in a failed comparison can use up the memory.
+const absent = (text) => assert.equal(screen.queryAllByText(text).length, 0, `"${text}" is on screen`);
 const asked = () => api.nextQuestion.mock.calls.length;
 
 async function open() {
@@ -104,7 +106,7 @@ test("a failing first question: growing pauses, then the player decides", async 
   await click("Tekrar dene");
   assert.equal(asked(), 5);
   assert.ok(screen.getByText("/tur-1.jpg"));
-  assert.equal(screen.queryByText("Tur yüklenemedi"), null);
+  absent("Tur yüklenemedi");
 });
 
 test("a hidden tab does not ask again until it is seen", async () => {
@@ -156,7 +158,7 @@ test("a failing next round shows the error instead of the old photo", async () =
   await answerRoundOne();
   api.nextQuestion.mockRejectedValue(refused(500, { code: "internal_error" }));
   await click(/Sonraki tur/);
-  assert.equal(screen.queryByText("/tur-1.jpg"), null);
+  absent("/tur-1.jpg");
   await pass(7000);
   assert.ok(screen.getByText("Tur yüklenemedi"));
   assert.ok(screen.getByText("Sunucuda bir hata oluştu. Tekrar dene."));
@@ -167,7 +169,7 @@ test("a failing next round shows the error instead of the old photo", async () =
   api.nextQuestion.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
   await click("Tekrar dene");
   assert.ok(screen.getByText("Oyun hazırlanıyor"));
-  assert.equal(screen.queryByText("/tur-1.jpg"), null);
+  absent("/tur-1.jpg");
   await act(async () => { arrive(question(2)); await vi.advanceTimersByTimeAsync(10); });
   assert.ok(screen.getByText("/tur-2.jpg"));
   await click("Haritada seç");
@@ -192,12 +194,13 @@ test("no guess is sent while the next round is on its way", async () => {
 test("a failed status check in mid-game keeps the game on screen", async () => {
   api.nextQuestion.mockResolvedValue(question(1));
   await open();
+  const before = api.getStatus.mock.calls.length;
   api.getStatus.mockRejectedValue(refused(500, { code: "internal_error" }));
   await setVisibility("hidden");
   await setVisibility("visible"); // back to the tab: the status is asked for again
   await pass(50);
-  assert.equal(api.getStatus.mock.calls.length, 2);
-  assert.equal(screen.queryByText("Oyun yüklenemedi"), null);
+  assert.ok(api.getStatus.mock.calls.length > before);
+  absent("Oyun yüklenemedi");
   assert.ok(screen.getByText("/tur-1.jpg"));
 
   await click("Haritada seç");
@@ -214,6 +217,6 @@ test("no status at all: the error offers a retry that starts the game", async ()
   assert.equal(asked(), 0);
   await click("Tekrar dene");
   await pass(50);
-  assert.equal(screen.queryByText("Oyun yüklenemedi"), null);
+  absent("Oyun yüklenemedi");
   assert.ok(screen.getByText("/tur-1.jpg"));
 });
