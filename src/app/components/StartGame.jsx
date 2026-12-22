@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStartGame } from "../../lib/hooks/useGame";
+import { errorMessage } from "../../lib/errors";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, X, ChevronUp, TriangleAlert } from "lucide-react";
 
@@ -36,8 +37,7 @@ export default function StartGame() {
       });
       router.push("/game");
     } catch (error) {
-      const msg = error?.response?.data?.detail || "Oyun başlatılamadı.";
-      setError(msg);
+      setError(errorMessage(error, "Oyun başlatılamadı."));
       setLoading(false);
       setTimeout(() => setError(null), 2000);
     }

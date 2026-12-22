@@ -11,19 +11,20 @@ import CampusMap from "../components/CampusMap";
 import LoadingScreen from "../components/LoadingScreen";
 import { Reveal } from "../components/utils";
 import { MAX_ROUND_SCORE } from "@/lib/constants";
+import { errorMessage, isGameNotFinished } from "@/lib/errors";
 
 export default function SummaryPage() {
   const router = useRouter();
   const reduce = useReducedMotion();
   const { isLoading, error, formatted } = useSummary();
 
-  const expired = error?.response?.status === 400;
+  const unfinished = isGameNotFinished(error);
 
   useEffect(() => {
-    if (expired) router.push("/");
-  }, [expired, router]);
+    if (unfinished) router.push("/");
+  }, [unfinished, router]);
 
-  if (isLoading || expired || (!error && !formatted)) {
+  if (isLoading || unfinished || (!error && !formatted)) {
     return <LoadingScreen />;
   }
 
@@ -34,7 +35,7 @@ export default function SummaryPage() {
         <main className="page-enter flex flex-1 items-center justify-center px-5">
           <div className="panel w-full max-w-sm px-6 py-8 text-center">
             <p className="font-medium">Özet yüklenemedi.</p>
-            <p className="mt-1 text-sm text-muted">{error.message}</p>
+            <p className="mt-1 text-sm text-muted">{errorMessage(error, "Sunucudan yanıt alınamadı.")}</p>
             <button
               onClick={() => router.push("/")}
               className="btn btn-ghost mt-6 h-11 w-full text-sm"
