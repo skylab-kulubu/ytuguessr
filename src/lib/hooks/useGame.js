@@ -26,6 +26,8 @@ export const useCurrentStatus = () =>
     queryKey: ["status"],
     queryFn : svc.getStatus,
     refetchOnMount: "always",
+    // Varsayılan kip çevrimdışıyken isteği sessizce bekletir; hata ekranda görünsün.
+    networkMode: "always",
   });
 
 /* ---------------------------------------------------------------------
@@ -38,7 +40,8 @@ export const useGuess = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ lat, lng }) => svc.makeGuess(lat, lng),
-    onSuccess : () => qc.invalidateQueries({ queryKey: ["status"] }),
+    // Sozu donmuyor: donerse sonuc, durum yenilenene kadar (hata verirse saniyelerce) bekler.
+    onSuccess : () => { qc.invalidateQueries({ queryKey: ["status"] }); },
   });
 };
 
@@ -60,6 +63,7 @@ export const useNextQuestion = () => {
     networkMode: "always",
     retry: (failures, error) => failures < NEXT_RETRIES && !(error?.response?.status < 500),
     retryDelay: (attempt) => 1000 * 2 ** attempt,
-    onSuccess : () => qc.invalidateQueries({ queryKey: ["status"] }),
+    // Sozu donmuyor: donerse sonuc, durum yenilenene kadar (hata verirse saniyelerce) bekler.
+    onSuccess : () => { qc.invalidateQueries({ queryKey: ["status"] }); },
   });
 };
