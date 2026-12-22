@@ -3,11 +3,13 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
 from core.config import settings
 from main import app
-from tests.test_contract import client, play, start, token  # noqa: F401  (client is a fixture)
+from tests.test_contract import PLAYER, client, play, start, token  # noqa: F401  (client is a fixture)
 
 ADMIN = {"X-Admin-Key": settings.ADMIN_SECRET}
 GUESS = {"latitude": 41.027, "longitude": 28.889}
@@ -105,3 +107,30 @@ def test_an_unexpected_error_does_not_leak(client, monkeypatch):  # noqa: F811
     response = quiet.get("/api/game/stats")
     refused(response, 500, "internal_error", "Beklenmeyen bir hata oluştu.")
     assert "gizli" not in response.text
+
+
+@pytest.mark.parametrize("origin, allowed", [(settings.DOMAIN, True), ("https://baska.example", False)])
+def test_the_frontend_can_read_an_unexpected_error(client, monkeypatch, origin, allowed):  # noqa: F811
+    def fail(self, *_args, **_kwargs):
+        raise RuntimeError("gizli ayrıntı")
+    monkeypatch.setattr(Session, "query", fail)
+    quiet = TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+    response = quiet.get("/api/game/stats", headers={"Origin": origin})
+    refused(response, 500, "internal_error", "Beklenmeyen bir hata oluştu.")
+    assert response.headers.get("access-control-allow-origin") == (origin if allowed else None)
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
+def test_a_failed_statement_keeps_the_players_data_out_of_the_log(client, engine):  # noqa: F811
+    """The server logs the raised exception with its text."""
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users RENAME COLUMN ip_address TO ip_address_moved"))
+    try:
+        with pytest.raises(ProgrammingError) as failed:
+            start(client)
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users RENAME COLUMN ip_address_moved TO ip_address"))
+    assert "INSERT INTO users" in str(failed.value)
+    assert PLAYER not in str(failed.value)
+    assert "testclient" not in str(failed.value)  # the client address TestClient sends

@@ -18,6 +18,8 @@ class Settings:
     BETA = float(os.getenv("BETA_COEFFICIENT"))
     LEADERBOARD_PAGE_SIZE = int(os.getenv("LEADERBOARD_PAGE_SIZE"))
     DOMAIN = os.getenv("DOMAIN")
+    # The commit the image was built from (Dockerfile build argument); empty outside CI images.
+    GIT_SHA = os.getenv("GIT_SHA", "")
 
     @property
     def DATABASE_URL(self):

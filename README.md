@@ -6,6 +6,7 @@ Bu projeyi çalıştırmak için önce `.env.example` dosyasını `.env` olarak 
 
 Yayın: `backend` dalına her push testleri koşar, imajı Postgres'e karşı açıp dener ve `ghcr.io/skylab-kulubu/ytuguessr-backend:latest` imajını üretir. Hepsi geçerse aynı imaj `:production` olur ve Dokploy deploy edilir (otomatik canlı). Canlıdaki sürümden bu yana şema ya da imha kodu (`models/`, `core/schema.py`, `retention/`) değiştiyse otomatik yayın durur; kontrol edildikten sonra Actions → GHCR → Run workflow (dal `backend`) ile çıkar.
 
+Yayın koşusu, canlı API bu commit'i sunana kadar bekler (`GET /api/game/stats` yanıtındaki `X-Commit` başlığı).
 
 ## Etkinlik lider tabloları
 
