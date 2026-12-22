@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import * as api from "@/lib/api";
@@ -42,9 +42,26 @@ const click = (name) => act(async () => {
 const absent = (text) => assert.equal(screen.queryAllByText(text).length, 0, `"${text}" is on screen`);
 const asked = () => api.nextQuestion.mock.calls.length;
 
-async function open() {
+/** The server takes every request and never answers. Returns how many it got. */
+function silentServer() {
+  let sent = 0;
+  vi.stubGlobal("XMLHttpRequest", class {
+    upload = {};
+    open() {}
+    setRequestHeader() {}
+    abort() {}
+    send() {
+      sent += 1;
+      if (this.timeout) setTimeout(() => this.ontimeout(), this.timeout);
+    }
+  });
+  return () => sent;
+}
+
+/** realRetries: the status request is retried as on the site, not given up at once. */
+async function open({ realRetries = false } = {}) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient(realRetries ? {} : { defaultOptions: { queries: { retry: false } } })}>
       <GamePage />
     </QueryClientProvider>,
   );
@@ -73,6 +90,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -122,26 +140,16 @@ test("a hidden tab does not ask again until it is seen", async () => {
 });
 
 test("a question that never answers is given up after 15 seconds", async () => {
-  let sent = 0;
-  vi.stubGlobal("XMLHttpRequest", class {
-    upload = {};
-    open() {}
-    setRequestHeader() {}
-    abort() {}
-    send() {
-      sent += 1;
-      if (this.timeout) setTimeout(() => this.ontimeout(), this.timeout);
-    }
-  });
+  const sent = silentServer();
   const { nextQuestion } = await vi.importActual("@/lib/api");
   api.nextQuestion.mockImplementation(nextQuestion);
   await open();
   await pass(14_000);
-  assert.equal(sent, 1);
+  assert.equal(sent(), 1);
   await pass(2500);
-  assert.equal(sent, 2);
+  assert.equal(sent(), 2);
   await pass(52_000);
-  assert.equal(sent, 4);
+  assert.equal(sent(), 4);
   assert.ok(screen.getByText("Tur yüklenemedi"));
   assert.ok(screen.getByText("Sunucuya ulaşılamadı."));
 });
@@ -219,4 +227,59 @@ test("no status at all: the error offers a retry that starts the game", async ()
   await pass(50);
   absent("Oyun yüklenemedi");
   assert.ok(screen.getByText("/tur-1.jpg"));
+});
+
+test("a hidden tab without a status yet waits, then starts the game", async () => {
+  api.getStatus.mockRejectedValueOnce(offline());
+  api.nextQuestion.mockResolvedValue(question(1));
+  await open({ realRetries: true });
+  await setVisibility("hidden");
+  await pass(10_000);
+  assert.equal(api.getStatus.mock.calls.length, 1);
+  assert.ok(screen.getByText("Oyun hazırlanıyor"));
+  await setVisibility("visible");
+  await pass(50);
+  assert.ok(screen.getByText("/tur-1.jpg"));
+});
+
+test("offline without a status yet: the error, then a retry", async () => {
+  onlineManager.setOnline(false);
+  api.getStatus.mockRejectedValue(offline());
+  api.nextQuestion.mockResolvedValue(question(1));
+  await open({ realRetries: true });
+  assert.ok(screen.getByText("Oyun hazırlanıyor"));
+  await pass(7000);
+  assert.ok(screen.getByText("Sunucudan durum alınamadı."));
+
+  onlineManager.setOnline(true);
+  api.getStatus.mockResolvedValue({ has_active_game: true, current_score: 0, question_number: 1 });
+  await click("Tekrar dene");
+  await pass(50);
+  assert.ok(screen.getByText("/tur-1.jpg"));
+});
+
+test("a status request that never answers is given up", async () => {
+  const sent = silentServer();
+  const { getStatus } = await vi.importActual("@/lib/api");
+  api.getStatus.mockImplementation(getStatus);
+  await open({ realRetries: true });
+  await pass(68_000); // four times 15 seconds and the pauses between them
+  assert.equal(sent(), 4);
+  assert.ok(screen.getByText("Oyun yüklenemedi"));
+});
+
+test.each([
+  ["fails", () => Promise.reject(refused(500, { code: "internal_error" }))],
+  ["never answers", () => new Promise(() => {})],
+])("the result and the next round do not wait for a status that %s", async (_name, answer) => {
+  api.nextQuestion.mockResolvedValueOnce(question(1)).mockResolvedValue(question(2));
+  await open({ realRetries: true });
+  api.getStatus.mockImplementation(answer);
+  await click("Haritada seç");
+  await click("Tahmin et");
+  assert.ok(screen.getByRole("button", { name: /Sonraki tur/ }));
+  await pass(1000);
+  await click(/Sonraki tur/);
+  assert.ok(screen.getByText("/tur-2.jpg"));
+  assert.ok(screen.getByText("idle"));
 });
