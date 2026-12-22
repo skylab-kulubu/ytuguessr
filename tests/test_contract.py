@@ -143,7 +143,7 @@ def test_the_school_mail_is_checked(client, mail, status):
     assert response.status_code == status
     assert ("set-cookie" in response.headers) == (status == 200)
     if mail == "baska@std.yildiz.edu.tr":
-        assert response.json() == {"detail": "Sadece geçerli okul mailleri ile giriş yapılabilir."}
+        assert response.json()["detail"] == "Sadece geçerli okul mailleri ile giriş yapılabilir."
 
 
 def test_a_session_signed_with_our_secret_is_accepted(client):

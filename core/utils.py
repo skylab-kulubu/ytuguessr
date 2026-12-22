@@ -2,8 +2,9 @@ import hmac
 import math
 import jwt
 import time
-from fastapi import Header, HTTPException, Query
+from fastapi import Header, Query
 from core.config import settings
+from core.errors import AppError
 from models.models import User
 
 def haversine(lat1, lon1, lat2, lon2):
@@ -29,27 +30,27 @@ def decode_jwt(request, db):
     try:
         token = request.cookies.get("session")
         if not token:
-            raise HTTPException(status_code=401, detail="Token eksik.")
+            raise AppError("token_missing", 401, "Token eksik.")
     
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
         user_id = payload.get("id")
 
         if not user_id:
-            raise HTTPException(status_code=401, detail="JWT içinde kullanıcı bilgisi bulunamadı.")
+            raise AppError("token_subject_missing", 401, "JWT içinde kullanıcı bilgisi bulunamadı.")
 
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
-            raise HTTPException(status_code=401, detail="Kullanıcı sistemde kayıtlı değil.")
+            raise AppError("user_not_registered", 401, "Kullanıcı sistemde kayıtlı değil.")
 
         return user
     except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Oturum doğrulaması başarısız.")
+        raise AppError("token_invalid", 401, "Oturum doğrulaması başarısız.")
     
 def verify_admin_key(x_admin_key: str | None = Header(None), key: str | None = Query(None)):
     """The key comes in the X-Admin-Key header; ?key= still works for existing callers."""
     given = x_admin_key if x_admin_key is not None else key
     if given is None:
-        raise HTTPException(status_code=401, detail="Admin key gereklidir.")
+        raise AppError("admin_key_required", 401, "Admin key gereklidir.")
     expected = settings.ADMIN_SECRET or ""
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Yetkisiz erişim.")
+        raise AppError("admin_key_invalid", 401, "Yetkisiz erişim.")

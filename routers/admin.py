@@ -1,14 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+
+from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import List
 
 from core.database import SessionLocal
+from core.errors import AppError
 from core.utils import verify_admin_key
 from models.models import Event, Location, Guess, User
 from schemas.admin import (
     EventCreate, EventDetail, EventUpdate, LocationDetail, LocationCreate, LocationUpdate,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(dependencies=[Depends(verify_admin_key)])
 
@@ -35,7 +40,7 @@ def create_location(data: LocationCreate, db: Session = Depends(get_db)):
 def update_location(location_id: int, data: LocationUpdate, db: Session = Depends(get_db)):
     location = db.query(Location).filter_by(id=location_id).first()
     if not location:
-        raise HTTPException(status_code=404, detail="Konum bulunamadı.")
+        raise AppError("location_not_found", 404, "Konum bulunamadı.")
     
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(location, key, value)
@@ -48,7 +53,7 @@ def update_location(location_id: int, data: LocationUpdate, db: Session = Depend
 def delete_location(location_id: int, db: Session = Depends(get_db)):
     location = db.query(Location).filter_by(id=location_id).first()
     if not location:
-        raise HTTPException(status_code=404, detail="Konum bulunamadı.")
+        raise AppError("location_not_found", 404, "Konum bulunamadı.")
     
     db.delete(location)
     db.commit()
@@ -63,7 +68,7 @@ def _commit_event(db: Session, event: Event):
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Bu slug ile bir etkinlik zaten var.")
+        raise AppError("event_slug_taken", 409, "Bu slug ile bir etkinlik zaten var.")
     db.refresh(event)
     return event
 
@@ -77,14 +82,14 @@ def create_event(data: EventCreate, db: Session = Depends(get_db)):
 def update_event(event_id: int, data: EventUpdate, db: Session = Depends(get_db)):
     event = db.query(Event).filter_by(id=event_id).first()
     if not event:
-        raise HTTPException(status_code=404, detail="Etkinlik bulunamadı.")
+        raise AppError("event_not_found", 404, "Etkinlik bulunamadı.")
 
     for key, value in data.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(event, key, value)
 
     if event.ends_at <= event.starts_at:
         db.rollback()
-        raise HTTPException(status_code=422, detail="ends_at, starts_at'tan sonra olmalı.")
+        raise AppError("event_range_invalid", 422, "ends_at, starts_at'tan sonra olmalı.")
 
     return _commit_event(db, event)
 
@@ -92,7 +97,7 @@ def update_event(event_id: int, data: EventUpdate, db: Session = Depends(get_db)
 def delete_event(event_id: int, db: Session = Depends(get_db)):
     event = db.query(Event).filter_by(id=event_id).first()
     if not event:
-        raise HTTPException(status_code=404, detail="Etkinlik bulunamadı.")
+        raise AppError("event_not_found", 404, "Etkinlik bulunamadı.")
 
     db.delete(event)
     db.commit()
@@ -105,6 +110,7 @@ def reset_all_data(db: Session = Depends(get_db)):
         db.query(User).delete()
         db.commit()
         return {"message": "Tüm kullanıcılar ve tahminler başarıyla silindi."}
-    except Exception as e:
+    except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Veriler silinirken hata oluştu: {str(e)}")
+        logger.exception("reset failed")
+        raise AppError("internal_error", 500, "Veriler silinirken hata oluştu.")
