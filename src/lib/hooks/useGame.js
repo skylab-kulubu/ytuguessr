@@ -46,11 +46,20 @@ export const useGuess = () => {
  * Sonraki soruya geç
  * Backend'den bir sonraki soruyu alır.
  * Sorular arasında geçiş yapıldığında status cache’ini invalid eder.
+ * Sunucu cevap vermez ya da 5xx dönerse 1, 2 ve 4 saniye arayla üç kez daha dener
+ * (aynı soru döner); 4xx cevap denemekle değişmez, hemen hata olur.
+ * Sekme gizliyken React Query yeni denemeyi sekme görünene kadar bekletir.
  * --------------------------------------------------------------------- */
+const NEXT_RETRIES = 3;
+
 export const useNextQuestion = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: svc.nextQuestion,
+    // Varsayılan kip çevrimdışıyken isteği sessizce bekletir; hata ekranda görünsün.
+    networkMode: "always",
+    retry: (failures, error) => failures < NEXT_RETRIES && !(error?.response?.status < 500),
+    retryDelay: (attempt) => 1000 * 2 ** attempt,
     onSuccess : () => qc.invalidateQueries({ queryKey: ["status"] }),
   });
 };
