@@ -5,7 +5,7 @@ name: GHCR
 # backend push: ghcr.io/skylab-kulubu/ytuguessr-backend:latest + :<sha>; when the tests and the probe pass,
 #   also :production and the Dokploy deploy hook (production goes live automatically).
 #   Not automatic when the push changes the schema or the retention run (models/, core/schema.py,
-#   core/database.py, retention/) since the commit production runs: the run stops before :production.
+#   retention/) since the commit production runs: the run stops before :production.
 #   After a look: Actions -> GHCR -> Run workflow (branch backend) deploys it.
 on:
   pull_request:
@@ -94,7 +94,7 @@ jobs:
           [ -n "$base" ] || base=$(git rev-parse origin/backend-production)
           echo "production runs $base"
           if git cat-file -e "$base^{commit}" 2>/dev/null; then
-            changed=$(git diff --name-only "$base" "$SHA" -- models core/schema.py core/database.py retention)
+            changed=$(git diff --name-only "$base" "$SHA" -- models core/schema.py retention)
           else
             changed="(unknown production commit $base)"
           fi
