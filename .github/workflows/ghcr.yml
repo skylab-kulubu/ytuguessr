@@ -235,7 +235,7 @@ jobs:
             echo "::error::DOKPLOY_DEPLOY_HOOK is not set: :production was pushed but nothing was deployed."
             exit 1
           fi
-          curl -fsS -o /dev/null -X POST "$HOOK"
+          curl -fsS -o /dev/null --max-time 60 -X POST "$HOOK"
       # The old container keeps answering until the new one has replaced it: only the commit tells them apart.
       - name: Wait for the API to serve this commit
         env:

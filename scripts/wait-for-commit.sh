@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Waits until URL (GET /api/game/stats) answers from the database and with this commit in X-Commit.
 # A version from before the header, or another commit, still answers 200: that is not a success, keep waiting.
-#   scripts/wait-for-commit.sh URL COMMIT      (ATTEMPTS and DELAY in seconds: 50 times 6 by default)
+#   scripts/wait-for-commit.sh URL COMMIT      (ATTEMPTS and DELAY in seconds: 40 times 6 by default)
 set -euo pipefail
 
 url=$1
@@ -12,7 +12,7 @@ body=$(mktemp)
 trap 'rm -f "$headers" "$body"' EXIT
 
 seen='no answer'
-for ((i = 1; i <= ${ATTEMPTS:-50}; i++)); do
+for ((i = 1; i <= ${ATTEMPTS:-40}; i++)); do
   [ "$i" = 1 ] || sleep "${DELAY:-6}"
   if status=$(curl -s -o "$body" -D "$headers" -w '%{http_code}' --max-time 5 "$url"); then
     served=$(tr -d '\r' < "$headers" | awk 'tolower($1) == "x-commit:" { print $2 }')
