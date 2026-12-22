@@ -80,7 +80,8 @@ export default function GamePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [roundResult, guess, handleConfirmGuess]);
 
-  if (statusQuery.isLoading) return <GameLoadingScreen />;
+  // isPending: sekme gizliyken sorgu duraklar; o zaman isLoading false olur ama durum hala yoktur.
+  if (statusQuery.isPending) return <GameLoadingScreen />;
   // Elde durum varken arka plandaki bir hata oyunu kapatmaz; sonraki sorguda yenilenir.
   if (statusQuery.isLoadingError) {
     return (
