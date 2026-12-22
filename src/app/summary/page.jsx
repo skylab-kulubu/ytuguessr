@@ -32,7 +32,7 @@ export default function SummaryPage() {
     return (
       <div className="flex min-h-[100dvh] flex-col">
         <Header />
-        <main className="page-enter flex flex-1 items-center justify-center px-5">
+        <main className="page-enter flex flex-1 items-center justify-center px-5 pt-28 pb-20 sm:px-8 lg:pt-32">
           <div className="panel w-full max-w-sm px-6 py-8 text-center">
             <p className="font-medium">Özet yüklenemedi.</p>
             <p className="mt-1 text-sm text-muted">{errorMessage(error, "Sunucudan yanıt alınamadı.")}</p>
