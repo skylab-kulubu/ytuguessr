@@ -13,6 +13,7 @@ import {
   eventStatus,
   formatEventWindow,
 } from "../../lib/events";
+import { errorMessage } from "../../lib/errors";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import CampusMap from "../components/CampusMap";
@@ -172,7 +173,7 @@ function LeaderboardView() {
             ) : view === "error" ? (
               <div className="panel mx-auto mt-12 max-w-sm px-6 py-8 text-center">
                 <p className="font-medium">Sıralama yüklenemedi.</p>
-                <p className="mt-1 text-sm text-muted">{board.error.message}</p>
+                <p className="mt-1 text-sm text-muted">{errorMessage(board.error, "Sunucudan yanıt alınamadı.")}</p>
                 <button
                   onClick={() => board.refetch()}
                   className="btn btn-ghost mt-6 h-11 w-full text-sm"

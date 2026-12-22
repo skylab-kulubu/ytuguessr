@@ -1,6 +1,6 @@
 name: Frontend
 
-# PR and push: the build check (npm ci + next build) runs first.
+# PR and push: the tests and the build check (npm ci + next build) run first.
 # PR: build the image, boot it and probe HTTP (no push).
 # production push: ghcr.io/skylab-kulubu/ytuguessr-frontend:latest + :<sha> + :production; when the build and the
 #   probe pass, the Dokploy deploy hook redeploys the Guessr frontend (guessr.yildizskylab.com goes live
@@ -51,7 +51,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # No unit tests yet: the production build (compile, prerender) is the check.
+      - run: npm test
       - name: next build
         env:
           NEXT_PUBLIC_API_URL: ${{ env.API_URL }}
