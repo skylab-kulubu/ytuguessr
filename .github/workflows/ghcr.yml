@@ -1,0 +1,22 @@
+name: GHCR
+
+# This file publishes nothing. The backend's real workflow is the file with the same path on the backend branch.
+# GitHub offers "Run workflow" only for a workflow that also exists on the default branch, and it runs the file of the
+# branch chosen there. With this one on main, Actions -> GHCR -> Run workflow -> branch "backend" runs the backend's own
+# workflow (needed when its gate stops an automatic deploy: a schema or retention change).
+#
+# Keep it this small: no other trigger, no permissions, no secrets, no environment. It holds nothing to keep in step with
+# the backend branch; only the path has to match (and the inputs, if the backend's workflow_dispatch ever gets any).
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  choose-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "::error::Nothing was built or deployed. Run this workflow again and choose the branch \"backend\"."
+          exit 1
