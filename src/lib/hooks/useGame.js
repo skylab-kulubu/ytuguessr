@@ -46,7 +46,7 @@ export const useGuess = () => {
  * Sonraki soruya geç
  * Backend'den bir sonraki soruyu alır.
  * Sorular arasında geçiş yapıldığında status cache’ini invalid eder.
- * Sunucu cevap vermez ya da 5xx dönerse 1, 2 ve 4 saniye arayla üç kez daha dener
+ * Sunucu 15 saniyede cevap vermez ya da 5xx dönerse 1, 2 ve 4 saniye arayla üç kez daha dener
  * (aynı soru döner); 4xx cevap denemekle değişmez, hemen hata olur.
  * Sekme gizliyken React Query yeni denemeyi sekme görünene kadar bekletir.
  * --------------------------------------------------------------------- */

@@ -73,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
 
@@ -118,6 +119,31 @@ test("a hidden tab does not ask again until it is seen", async () => {
   assert.ok(screen.getByText("/tur-1.jpg"));
 });
 
+test("a question that never answers is given up after 15 seconds", async () => {
+  let sent = 0;
+  vi.stubGlobal("XMLHttpRequest", class {
+    upload = {};
+    open() {}
+    setRequestHeader() {}
+    abort() {}
+    send() {
+      sent += 1;
+      if (this.timeout) setTimeout(() => this.ontimeout(), this.timeout);
+    }
+  });
+  const { nextQuestion } = await vi.importActual("@/lib/api");
+  api.nextQuestion.mockImplementation(nextQuestion);
+  await open();
+  await pass(14_000);
+  assert.equal(sent, 1);
+  await pass(2500);
+  assert.equal(sent, 2);
+  await pass(52_000);
+  assert.equal(sent, 4);
+  assert.ok(screen.getByText("Tur yüklenemedi"));
+  assert.ok(screen.getByText("Sunucuya ulaşılamadı."));
+});
+
 test("a refusal is not repeated; its code decides the text", async () => {
   api.nextQuestion.mockRejectedValue(refused(401, { code: "token_missing", detail: "Token eksik." }));
   await open();
@@ -137,8 +163,12 @@ test("a failing next round shows the error instead of the old photo", async () =
   fireEvent.keyDown(document.body, { key: "Enter" });
   assert.equal(api.makeGuess.mock.calls.length, 1);
 
-  api.nextQuestion.mockResolvedValue(question(2));
+  let arrive;
+  api.nextQuestion.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
   await click("Tekrar dene");
+  assert.ok(screen.getByText("Oyun hazırlanıyor"));
+  assert.equal(screen.queryByText("/tur-1.jpg"), null);
+  await act(async () => { arrive(question(2)); await vi.advanceTimersByTimeAsync(10); });
   assert.ok(screen.getByText("/tur-2.jpg"));
   await click("Haritada seç");
   await click("Tahmin et");

@@ -33,6 +33,7 @@ export default function GamePage() {
   /* Tur -> kazanilan puan. Sunucu gecmis turlari dondurmuyor; sayfa yenilenirse
      seritteki eski turlar puansiz (orta tonda) gorunur. */
   const [scores, setScores] = useState({});
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     const data = guessMut.data;
@@ -92,12 +93,17 @@ export default function GamePage() {
       <GameLoadingScreen
         title="Tur yüklenemedi"
         error={errorMessage(nextMut.error, "Sunucuya ulaşılamadı.")}
-        onRetry={safeNext}
+        onRetry={() => {
+          setRetrying(true);
+          safeNext();
+        }}
       />
     );
   }
-  // Ilk istek basarisiz, yeniden deneniyor.
-  if (nextMut.isPending && nextMut.failureCount > 0) return <GameLoadingScreen />;
+  // Hata sonrasi yeni tur gelene kadar eski fotograf gorunmesin.
+  if ((nextMut.isPending && nextMut.failureCount > 0) || (retrying && nextMut.data !== question)) {
+    return <GameLoadingScreen />;
+  }
 
   const round = roundResult?.question_number ?? question?.question_number ?? status?.question_number ?? 1;
   const known = roundResult ? { ...scores, [round]: roundResult.earned_score } : scores;
@@ -155,6 +161,7 @@ export default function GamePage() {
           rounds={rounds}
           onNext={() => {
             guessMut.reset();
+            setRetrying(false);
             safeNext();
           }}
           onSummary={() => {
